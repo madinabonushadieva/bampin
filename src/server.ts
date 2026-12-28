@@ -179,6 +179,24 @@ const loadPlaces = async (): Promise<Partial<Record<Role, SerializedPlace>>> => 
   return out;
 };
 
+interface ConfigLean { key: string; startDate?: string | null; updatedAt?: Date }
+interface SerializedMeta { startDate: string | null }
+const Config = mongoose.model('Config', new mongoose.Schema({
+  key: { type: String, required: true, unique: true },
+  startDate: { type: String, default: null },
+  updatedAt: { type: Date, default: Date.now },
+}));
+const START_DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
+const isValidStartDate = (s: unknown): s is string => {
+  if (typeof s !== 'string' || !START_DATE_RE.test(s)) return false;
+  const d = new Date(`${s}T00:00:00`);
+  return !Number.isNaN(d.getTime()) && d.getTime() <= Date.now() + 864e5;
+};
+const loadMeta = async (): Promise<SerializedMeta> => {
+  const doc = await Config.findOne({ key: 'relationship' }).lean<ConfigLean | null>();
+  return { startDate: doc?.startDate && isValidStartDate(doc.startDate) ? doc.startDate : null };
+};
+
 const Message = mongoose.model('Message', new mongoose.Schema({
   from: String,
   text: String,
@@ -211,16 +229,26 @@ app.post('/api/login', (req, res) => {
   const ip = req.ip ?? '';
   const t = tries.get(ip);
   if (t && t.n >= 5 && Date.now() < t.until) return void res.status(429).json({ error: '15 daqiqadan keyin urinib ko‘ring' });
-  const role: Role = req.body.role === 'bembi' ? 'bembi' : 'pingvin';
+  const role: Role = req.body?.role === 'bembi' ? 'bembi' : 'pingvin';
   const P = role.toUpperCase();
-  const okA = same(String(req.body.answer).trim().toLowerCase(), env(`${P}_ANSWER`).toLowerCase());
-  const okP = same(String(req.body.password).trim(), env(`${P}_PASSWORD`));
+  const okA = same(String(req.body?.answer ?? '').trim().toLowerCase(), env(`${P}_ANSWER`).toLowerCase());
+  const okP = same(String(req.body?.password ?? '').trim(), env(`${P}_PASSWORD`));
   if (!okA || !okP) {
     tries.set(ip, { n: t && Date.now() < t.until ? t.n + 1 : 1, until: Date.now() + 9e5 });
     return void res.status(401).json({ error: `Siz ${role === 'bembi' ? 'Bembicha' : 'Pingvincha'} emassiz!` });
   }
   tries.delete(ip);
-  res.json({ token: makeToken(role), role });
+  const token = makeToken(role);
+  const exp = Number(token.split('.')[1]);
+  res.json({ token, role, expiresAt: exp });
+});
+
+app.get('/api/me', (req, res) => {
+  const raw = req.headers.authorization;
+  const role = readToken(raw);
+  if (!role) return void res.status(401).json({ error: 'Sessiya tugagan' });
+  const exp = Number(String(raw).split('.')[1]);
+  res.json({ role, expiresAt: Number.isFinite(exp) ? exp : null });
 });
 
 const giftOpen = () => Date.now() >= Date.parse(process.env.GIFT_FROM ?? '2026-12-29T00:00:00+05:00');
@@ -318,6 +346,27 @@ io.on('connection', async socket => {
       done?.({ messages: slice.reverse().map(serializeMessage), hasMore });
     } catch { done?.({ messages: [], hasMore: false }); }
   });
+  socket.on('meta:startDate', async (val: unknown, done?: (ok: boolean) => void) => {
+    try {
+      if (val === null || val === '') {
+        await Config.findOneAndUpdate(
+          { key: 'relationship' },
+          { $set: { startDate: null, updatedAt: new Date() } },
+          { upsert: true, new: true },
+        );
+      } else if (isValidStartDate(val)) {
+        await Config.findOneAndUpdate(
+          { key: 'relationship' },
+          { $set: { startDate: val, updatedAt: new Date() } },
+          { upsert: true, new: true },
+        );
+      } else {
+        return void done?.(false);
+      }
+      io.emit('meta', await loadMeta());
+      done?.(true);
+    } catch { done?.(false); }
+  });
   socket.on('mood', async (key: unknown, done?: (ok: boolean) => void) => {
     const def = typeof key === 'string' ? MOODS[key] : undefined;
     if (!def) return void done?.(false);
@@ -386,6 +435,7 @@ io.on('connection', async socket => {
   });
   io.emit('online', online());
   try {
+    socket.emit('meta', await loadMeta());
     socket.emit('moods', await loadMoods());
     socket.emit('snow:state', await loadSnow());
     socket.emit('geo', await loadPlaces());

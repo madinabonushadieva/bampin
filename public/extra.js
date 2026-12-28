@@ -129,8 +129,20 @@ function extras(socket, me, opts) {
             installBtn.hidden = true;
         };
     }
-    const say = (text) => { const el = $('info'); if (el)
-        el.textContent = text; };
+    const say = (text) => {
+        if (!text)
+            return;
+        const toast = document.getElementById('toast');
+        if (toast && typeof showToast === 'function') {
+            showToast(text, 'info');
+            return;
+        }
+        const el = document.getElementById('info');
+        if (el) {
+            el.textContent = text;
+            el.hidden = false;
+        }
+    };
     const other = me === 'bembi' ? 'Pingvincha' : 'Bembicha';
     // Theme
     const applyTheme = (mode) => {
@@ -324,12 +336,27 @@ function extras(socket, me, opts) {
         };
     };
     let prevStage = -1;
+    const celebrateSnowman = () => {
+        const emojis = ['🎉', '✨', '❄️', '💖', '⛄'];
+        for (let i = 0; i < 14; i++) {
+            const el = document.createElement('span');
+            el.className = 'throw';
+            el.textContent = emojis[i % emojis.length];
+            el.style.left = `${8 + Math.random() * 84}vw`;
+            el.style.animationDelay = `${Math.random() * 0.4}s`;
+            el.onanimationend = () => el.remove();
+            document.body.append(el);
+        }
+    };
     socket.on('snow:state', s => {
         renderSnow(s);
         if (prevStage >= 0 && s.stage > prevStage) {
             playTone('snowman');
-            if (s.stage === 6 && snowFeedEl)
-                snowFeedEl.textContent = 'Tabriklaymiz! Birgalikda qorbobo yasadingiz! 🎉';
+            if (s.stage === 6) {
+                if (snowFeedEl)
+                    snowFeedEl.textContent = 'Tabriklaymiz! Birgalikda qorbobo yasadingiz! 🎉';
+                celebrateSnowman();
+            }
             else if (snowFeedEl)
                 snowFeedEl.textContent = `${s.lastBy === me ? 'Siz' : other} qorboboga qism qo‘shdi!`;
         }
@@ -353,17 +380,46 @@ function extras(socket, me, opts) {
         if (kind === 'snowman')
             playTone('snowman');
     });
-    if (openSnow && snowDialog)
-        openSnow.onclick = () => snowDialog.showModal();
+    if (openSnow && snowDialog) {
+        openSnow.onclick = () => { if (!snowDialog.open)
+            snowDialog.showModal(); pushOverlay('snowDialog', () => { if (snowDialog.open)
+            snowDialog.close(); }); };
+        snowDialog.onclose = () => removeOverlay('snowDialog');
+        snowDialog.onclick = e => { if (e.target === snowDialog)
+            snowDialog.close(); };
+    }
     if (closeSnow && snowDialog)
-        closeSnow.onclick = () => snowDialog.close();
+        closeSnow.onclick = () => { if (snowDialog.open)
+            snowDialog.close(); removeOverlay('snowDialog'); };
     if (throwBtn)
         throwBtn.onclick = () => socket.emit('snow:throw');
     if (buildBtn)
         buildBtn.onclick = () => socket.emit('snow:build');
-    if (resetBtn)
-        resetBtn.onclick = () => { if (confirm('Yangi qorbobo boshlaysizmi?'))
-            socket.emit('snow:reset'); };
+    let resetArmed = false;
+    let resetTimer = null;
+    if (resetBtn) {
+        resetBtn.onclick = () => {
+            if (!resetArmed) {
+                resetArmed = true;
+                resetBtn.textContent = 'Tasdiqlash uchun yana bosing';
+                resetBtn.classList.add('armed');
+                if (resetTimer !== null)
+                    clearTimeout(resetTimer);
+                resetTimer = window.setTimeout(() => {
+                    resetArmed = false;
+                    resetBtn.textContent = 'Yangi qorbobo boshlash';
+                    resetBtn.classList.remove('armed');
+                }, 3500);
+                return;
+            }
+            resetArmed = false;
+            if (resetTimer !== null)
+                clearTimeout(resetTimer);
+            resetBtn.textContent = 'Yangi qorbobo boshlash';
+            resetBtn.classList.remove('armed');
+            socket.emit('snow:reset');
+        };
+    }
     if (snowArena) {
         const partnerImg = snowArena.querySelector(otherRole === 'pingvin' ? '.snow-pet.left' : '.snow-pet.right');
         if (partnerImg)
@@ -427,6 +483,7 @@ function extras(socket, me, opts) {
     const cityDistance = document.getElementById('cityDistance');
     const cityCards = document.getElementById('cityCards');
     const cityEnableBtn = document.getElementById('cityEnableGeo');
+    const cityDisableBtn = document.getElementById('cityDisableGeo');
     const cityRefreshBtn = document.getElementById('cityRefresh');
     const fetchCityWeather = async (g) => {
         const [wRes, cRes] = await Promise.all([
@@ -479,11 +536,30 @@ function extras(socket, me, opts) {
             : `${season.label} • ${dayMode === 'day' ? 'Kunduz' : 'Tun'}`;
         if (mine && theirs) {
             const km = haversineKm(mine, theirs);
-            cityDistance.textContent = km < 0.3
+            let distText = km < 0.3
                 ? 'Yonma-yonsizlar! Uchrashyapsizlarmi? 🥹'
                 : km < 1
                     ? `Oralaringiz: ${Math.round(km * 1000)} metr`
                     : `Oralaringiz: ${Math.round(km)} km`;
+            if (myW && theirW) {
+                const parseTzMins = (tz) => {
+                    try {
+                        const parts = new Intl.DateTimeFormat('en-US', { timeZone: tz, hour12: false, year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit' }).formatToParts(new Date());
+                        const get = (t) => Number(parts.find(p => p.type === t)?.value ?? 0);
+                        return Date.UTC(get('year'), get('month') - 1, get('day'), get('hour') % 24, get('minute')) / 60000;
+                    }
+                    catch {
+                        return null;
+                    }
+                };
+                const m1 = parseTzMins(myW.timezone);
+                const m2 = parseTzMins(theirW.timezone);
+                if (m1 !== null && m2 !== null && Math.abs(m2 - m1) >= 30) {
+                    const hrs = Math.round(Math.abs(m2 - m1) / 30) / 2;
+                    distText += ` • Vaqt farqi: ${hrs} soat`;
+                }
+            }
+            cityDistance.textContent = distText;
         }
         else if (!mine && !theirs) {
             cityDistance.textContent = 'Masofani ko‘rish uchun ikkingiz ham joylashuvni yoqing';
@@ -495,6 +571,8 @@ function extras(socket, me, opts) {
         }
         if (cityEnableBtn)
             cityEnableBtn.hidden = Boolean(mine) || watch !== null;
+        if (cityDisableBtn)
+            cityDisableBtn.hidden = !mine && watch === null;
         const buildCard = (title, r) => {
             const card = document.createElement('div');
             card.className = 'city-card';
@@ -502,12 +580,19 @@ function extras(socket, me, opts) {
             const place = latestPlaces[r];
             const head = document.createElement('div');
             head.className = 'city-card-head';
+            const titleWrap = document.createElement('div');
+            titleWrap.className = 'city-card-id';
+            const av = new Image();
+            av.src = r === 'bembi' ? 'img/bembi.png' : 'img/pingvin.png';
+            av.alt = r === 'bembi' ? 'Bembicha' : 'Pingvincha';
+            av.className = 'city-avatar';
             const name = document.createElement('strong');
             name.textContent = title;
+            titleWrap.append(av, name);
             const clock = document.createElement('span');
             clock.className = 'city-clock';
             clock.textContent = w ? fmtLocalClock(w.timezone) : '--:--';
-            head.append(name, clock);
+            head.append(titleWrap, clock);
             card.append(head);
             if (!place) {
                 const empty = document.createElement('p');
@@ -571,7 +656,10 @@ function extras(socket, me, opts) {
                 cachedWeather[r] = w;
             const parts = [];
             if (cachedWeather[me])
-                parts.push(`Sizda ${cachedWeather[me].temp}°C`);
+                parts.push(`${cachedWeather[me].temp}°C`);
+            const cityHint = document.getElementById('cityHint');
+            if (cityHint)
+                cityHint.textContent = cachedWeather[me] ? `${cachedWeather[me].emoji} ${cachedWeather[me].temp}°C` : (cachedWeather[otherRole] ? `${cachedWeather[otherRole].emoji} ${cachedWeather[otherRole].temp}°C` : '');
             if (cachedWeather[otherRole])
                 parts.push(`${other}da ${cachedWeather[otherRole].temp}°C`);
             if (latestPlaces[me] && latestPlaces[otherRole]) {
@@ -594,13 +682,27 @@ function extras(socket, me, opts) {
         latestPlaces = all;
         void refreshWeather();
     });
-    if (openCity && cityDialog)
-        openCity.onclick = () => { renderCity(); cityDialog.showModal(); if (Object.keys(latestPlaces).length && !Object.keys(cachedWeather).length)
-            void refreshWeather(); };
+    if (openCity && cityDialog) {
+        openCity.onclick = () => {
+            renderCity();
+            if (!cityDialog.open)
+                cityDialog.showModal();
+            pushOverlay('cityDialog', () => { if (cityDialog.open)
+                cityDialog.close(); });
+            if (Object.keys(latestPlaces).length && !Object.keys(cachedWeather).length)
+                void refreshWeather();
+        };
+        cityDialog.onclose = () => removeOverlay('cityDialog');
+        cityDialog.onclick = e => { if (e.target === cityDialog)
+            cityDialog.close(); };
+    }
     if (closeCity && cityDialog)
-        closeCity.onclick = () => cityDialog.close();
+        closeCity.onclick = () => { if (cityDialog.open)
+            cityDialog.close(); removeOverlay('cityDialog'); };
     if (cityEnableBtn)
         cityEnableBtn.onclick = () => startGeo();
+    if (cityDisableBtn)
+        cityDisableBtn.onclick = () => stopGeo();
     if (cityRefreshBtn)
         cityRefreshBtn.onclick = () => { void refreshWeather(); };
     const clockTimer = window.setInterval(() => { if (cityDialog?.open)
@@ -609,10 +711,21 @@ function extras(socket, me, opts) {
     const settings = document.getElementById('settings');
     const openSettings = document.getElementById('openSettings');
     const closeSettings = document.getElementById('closeSettings');
-    if (openSettings && settings)
-        openSettings.onclick = () => { updateNotifyUI(); settings.showModal(); };
+    if (openSettings && settings) {
+        openSettings.onclick = () => {
+            updateNotifyUI();
+            if (!settings.open)
+                settings.showModal();
+            pushOverlay('settings', () => { if (settings.open)
+                settings.close(); });
+        };
+        settings.onclose = () => removeOverlay('settings');
+        settings.onclick = e => { if (e.target === settings)
+            settings.close(); };
+    }
     if (closeSettings && settings)
-        closeSettings.onclick = () => settings.close();
+        closeSettings.onclick = () => { if (settings.open)
+            settings.close(); removeOverlay('settings'); };
     const setTheme = document.getElementById('setTheme');
     if (setTheme)
         setTheme.onchange = () => applyTheme(setTheme.checked ? 'light' : 'dark');
@@ -629,36 +742,111 @@ function extras(socket, me, opts) {
     if (setSound)
         setSound.onchange = () => { applySound(setSound.checked); if (setSound.checked)
             playTone('msg'); };
+    // Settings account card, start date, and explicit logout confirmation
+    const accountAvatar = document.getElementById('accountAvatar');
+    const accountName = document.getElementById('accountName');
+    const accountMeta = document.getElementById('accountMeta');
+    if (accountAvatar)
+        accountAvatar.src = me === 'bembi' ? 'img/bembi.png' : 'img/pingvin.png';
+    if (accountName)
+        accountName.textContent = me === 'bembi' ? 'Bembicha' : 'Pingvincha';
+    if (accountMeta) {
+        const saved = readSession();
+        if (saved) {
+            const d = new Date(saved.expiresAt);
+            const expText = !Number.isNaN(d.getTime())
+                ? `${String(d.getDate()).padStart(2, '0')}.${String(d.getMonth() + 1).padStart(2, '0')}.${d.getFullYear()} gacha faol`
+                : 'Faol sessiya';
+            accountMeta.textContent = `Sessiya: ${expText}`;
+        }
+        else {
+            accountMeta.textContent = 'Faol sessiya';
+        }
+    }
+    const startDateInput = document.getElementById('setStartDate');
+    const saveStartDateBtn = document.getElementById('saveStartDate');
+    if (saveStartDateBtn && startDateInput) {
+        saveStartDateBtn.onclick = () => {
+            const val = startDateInput.value.trim();
+            saveStartDateBtn.disabled = true;
+            socket.emit('meta:startDate', val || null, ok => {
+                saveStartDateBtn.disabled = false;
+                if (ok)
+                    showToast(val ? 'Tanishgan sana saqlandi!' : 'Sana tozalandi', 'ok');
+                else
+                    showToast('Sana noto‘g‘ri kiritilgan', 'error');
+            });
+        };
+    }
     const cleanup = () => {
         clearInterval(particleTimer);
         clearInterval(clockTimer);
         clearInterval(bdayTimer);
+        if (resetTimer !== null)
+            clearTimeout(resetTimer);
         if (watch !== null) {
             navigator.geolocation.clearWatch(watch);
             watch = null;
         }
     };
     const setLogout = document.getElementById('setLogout');
-    if (setLogout)
+    const logoutConfirm = document.getElementById('logoutConfirm');
+    const logoutCancel = document.getElementById('logoutCancel');
+    const logoutConfirmBtn = document.getElementById('logoutConfirmBtn');
+    if (setLogout && logoutConfirm) {
         setLogout.onclick = () => {
-            if (!confirm('Hisobingizdan chiqmoqchimisiz?'))
-                return;
+            logoutConfirm.hidden = false;
+            setLogout.hidden = true;
+        };
+    }
+    if (logoutCancel && logoutConfirm && setLogout) {
+        logoutCancel.onclick = () => {
+            logoutConfirm.hidden = true;
+            setLogout.hidden = false;
+        };
+    }
+    if (logoutConfirmBtn) {
+        logoutConfirmBtn.onclick = () => {
+            if (logoutConfirm)
+                logoutConfirm.hidden = true;
+            if (setLogout)
+                setLogout.hidden = false;
             cleanup();
-            settings?.close();
+            if (settings?.open)
+                settings.close();
+            removeOverlay('settings');
             opts?.onLogout();
         };
-    // Birthdays (12-29, 01-22) with live countdown & festive wallpaper
+    }
+    // Birthdays (12-29, 01-22) with segmented live countdown & festive wallpaper
     const bdayBar = document.getElementById('birthdayBar');
     const bdayMain = document.getElementById('bdayMain');
+    const bdayTimerRow = document.getElementById('bdayTimerRow');
     const bdaySub = document.getElementById('bdaySub');
-    const fmtCountdown = (ms) => {
+    const renderBdaySegs = (ms) => {
+        if (!bdayTimerRow)
+            return;
         const total = Math.floor(ms / 1000);
         const d = Math.floor(total / 86400);
         const h = Math.floor((total % 86400) / 3600);
         const m = Math.floor((total % 3600) / 60);
         const s = total % 60;
         const p = (n) => String(n).padStart(2, '0');
-        return d > 0 ? `${d} kun ${p(h)}:${p(m)}:${p(s)}` : `${p(h)}:${p(m)}:${p(s)}`;
+        const items = d > 0
+            ? [[String(d), 'kun'], [p(h), 'soat'], [p(m), 'daq'], [p(s), 'son']]
+            : [[p(h), 'soat'], [p(m), 'daq'], [p(s), 'son']];
+        const frag = document.createDocumentFragment();
+        for (const [val, lbl] of items) {
+            const box = document.createElement('span');
+            box.className = 'bday-seg';
+            const strong = document.createElement('b');
+            strong.textContent = val;
+            const small = document.createElement('em');
+            small.textContent = lbl;
+            box.append(strong, small);
+            frag.append(box);
+        }
+        bdayTimerRow.replaceChildren(frag);
     };
     const updateBirthdays = () => {
         const now = new Date();
@@ -672,10 +860,16 @@ function extras(socket, me, opts) {
             return;
         bdayBar.classList.toggle('festive', next.isToday);
         if (next.isToday) {
-            bdayMain.textContent = `🎉 Bugun ${next.title}! Tug‘ilgan kuningiz muborak! 🎂`;
+            bdayMain.textContent = `Bugun ${next.title}! Tug‘ilgan kuningiz muborak! 🎉`;
+            if (bdayTimerRow)
+                bdayTimerRow.hidden = true;
         }
         else {
-            bdayMain.textContent = `🎂 ${next.title}: ${fmtCountdown(next.msLeft)}`;
+            bdayMain.textContent = `🎂 ${next.title}`;
+            if (bdayTimerRow) {
+                bdayTimerRow.hidden = false;
+                renderBdaySegs(next.msLeft);
+            }
         }
         const otherDays = Math.ceil(otherB.msLeft / 864e5);
         bdaySub.textContent = otherB.isToday
@@ -684,7 +878,47 @@ function extras(socket, me, opts) {
     };
     updateBirthdays();
     const bdayTimer = window.setInterval(updateBirthdays, 1000);
-    // Eventlar: public/events.json (tug‘ilgan kunlar #birthdayBar kartasida ko‘rsatiladi, bu yerda takrorlanmaydi)
+    // Days together (exact count from saved DB startDate, or respectful ~3 yil fallback from content.ts)
+    const daysValue = document.getElementById('daysValue');
+    const daysLabel = document.getElementById('daysLabel');
+    const daysCard = document.getElementById('daysCard');
+    const renderDaysTogether = (startDate) => {
+        if (!daysValue || !daysLabel)
+            return;
+        if (!startDate) {
+            daysValue.textContent = '~3 yil';
+            daysLabel.textContent = 'Sanani belgilash';
+            return;
+        }
+        const start = new Date(`${startDate}T00:00:00`);
+        const now = new Date();
+        const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+        const diff = Math.max(0, Math.floor((today.getTime() - start.getTime()) / 864e5));
+        daysValue.textContent = `${diff.toLocaleString('uz-UZ')} kun`;
+        daysLabel.textContent = 'Birga bo‘ldik';
+    };
+    socket.on('meta', meta => {
+        renderDaysTogether(meta?.startDate ?? null);
+        const startInput = document.getElementById('setStartDate');
+        if (startInput && document.activeElement !== startInput)
+            startInput.value = meta?.startDate ?? '';
+    });
+    if (daysCard && settings) {
+        daysCard.onclick = () => {
+            updateNotifyUI();
+            if (!settings.open)
+                settings.showModal();
+            pushOverlay('settings', () => { if (settings.open)
+                settings.close(); });
+            const startInput = document.getElementById('setStartDate');
+            if (startInput)
+                setTimeout(() => startInput.focus({ preventScroll: false }), 120);
+        };
+    }
+    // Eventlar: public/events.json (tug‘ilgan kunlar faqat #birthdayBar kartasida ko‘rsatiladi)
+    const eventPill = document.getElementById('eventPill');
+    const eventTitle = document.getElementById('eventTitle');
+    const eventSub = document.getElementById('eventSub');
     fetch('events.json').then(r => r.json()).then((list) => {
         const day = (s) => { const [m, d] = s.split('-').map(Number); const now = new Date(); const t = new Date(now.getFullYear(), m - 1, d); if (t.getTime() < new Date(now.toDateString()).getTime())
             t.setFullYear(t.getFullYear() + 1); return Math.round((t.getTime() - new Date(now.toDateString()).getTime()) / 864e5); };
@@ -692,8 +926,11 @@ function extras(socket, me, opts) {
             .filter(e => e.date !== '12-29' && e.date !== '01-22')
             .map(e => ({ ...e, left: day(e.date) }))
             .sort((a, b) => a.left - b.left)[0];
-        if (next && !$('info').textContent)
-            say(next.left ? `${next.text}: ${next.left} kun qoldi` : `Bugun ${next.text}! 🎉`);
+        if (next && eventPill && eventTitle && eventSub) {
+            eventTitle.textContent = next.text;
+            eventSub.textContent = next.left ? `${next.left} kun qoldi` : 'Bugun bayram! 🎉';
+            eventPill.hidden = false;
+        }
     }).catch(() => { });
     return cleanup;
 }

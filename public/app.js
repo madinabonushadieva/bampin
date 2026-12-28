@@ -15,6 +15,10 @@ const pickAudioMime = () => {
     return candidates.find(t => MediaRecorder.isTypeSupported(t)) ?? '';
 };
 let activeVoiceStop = null;
+const PLAY_ICON = '<svg viewBox="0 0 24 24" width="16" height="16" fill="currentColor" aria-hidden="true"><polygon points="6 4 20 12 6 20 6 4"/></svg>';
+const PAUSE_ICON = '<svg viewBox="0 0 24 24" width="16" height="16" fill="currentColor" aria-hidden="true"><rect x="6" y="4" width="4" height="16" rx="1"/><rect x="14" y="4" width="4" height="16" rx="1"/></svg>';
+const REPLY_ICON = '<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="9 17 4 12 9 7"/><path d="M20 18v-2a4 4 0 0 0-4-4H4"/></svg>';
+const TRASH_ICON = '<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 6h18"/><path d="M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6"/><path d="M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2"/></svg>';
 const buildVoicePlayer = (src, knownDur) => {
     const box = document.createElement('div');
     box.className = 'voice-player';
@@ -22,11 +26,12 @@ const buildVoicePlayer = (src, knownDur) => {
     playBtn.type = 'button';
     playBtn.className = 'voice-btn';
     playBtn.setAttribute('aria-label', 'O‘ynatish');
-    playBtn.textContent = '▶';
+    playBtn.innerHTML = PLAY_ICON;
     const mid = document.createElement('div');
     mid.className = 'voice-mid';
     const track = document.createElement('div');
     track.className = 'voice-track';
+    track.tabIndex = 0;
     track.setAttribute('role', 'slider');
     track.setAttribute('aria-label', 'Ovozli xabar jarayoni');
     track.setAttribute('aria-valuemin', '0');
@@ -42,7 +47,7 @@ const buildVoicePlayer = (src, knownDur) => {
     const audio = new Audio(src);
     audio.preload = 'metadata';
     const resetBtn = () => {
-        playBtn.textContent = '▶';
+        playBtn.innerHTML = PLAY_ICON;
         playBtn.setAttribute('aria-label', 'O‘ynatish');
         box.classList.remove('playing');
     };
@@ -79,7 +84,7 @@ const buildVoicePlayer = (src, knownDur) => {
                 activeVoiceStop();
             activeVoiceStop = stopThis;
             void audio.play().then(() => {
-                playBtn.textContent = '⏸';
+                playBtn.innerHTML = PAUSE_ICON;
                 playBtn.setAttribute('aria-label', 'To‘xtatish');
                 box.classList.add('playing');
             }).catch(() => {
@@ -101,6 +106,15 @@ const buildVoicePlayer = (src, knownDur) => {
         const ratio = Math.max(0, Math.min(1, (e.clientX - rect.left) / rect.width));
         audio.currentTime = ratio * d;
         fill.style.width = `${ratio * 100}%`;
+    };
+    track.onkeydown = e => {
+        const d = totalDur();
+        if (d <= 0)
+            return;
+        if (e.key === 'ArrowRight')
+            audio.currentTime = Math.min(d, audio.currentTime + 5);
+        if (e.key === 'ArrowLeft')
+            audio.currentTime = Math.max(0, audio.currentTime - 5);
     };
     box.append(playBtn, mid);
     return box;
@@ -183,24 +197,158 @@ function showToast(text, kind = 'info') {
         clearTimeout(toastTimer);
     toastTimer = window.setTimeout(() => { el.hidden = true; }, 2800);
 }
+const SESSION_KEY = 'bampin_session';
+const readSession = () => {
+    try {
+        const raw = localStorage.getItem(SESSION_KEY);
+        if (!raw)
+            return null;
+        const parsed = JSON.parse(raw);
+        if ((parsed.role !== 'pingvin' && parsed.role !== 'bembi') || typeof parsed.token !== 'string' || !parsed.token) {
+            localStorage.removeItem(SESSION_KEY);
+            return null;
+        }
+        const exp = Number(parsed.token.split('.')[1] ?? parsed.expiresAt ?? 0);
+        if (!Number.isFinite(exp) || Date.now() >= exp) {
+            localStorage.removeItem(SESSION_KEY);
+            return null;
+        }
+        return { token: parsed.token, role: parsed.role, expiresAt: exp };
+    }
+    catch {
+        localStorage.removeItem(SESSION_KEY);
+        return null;
+    }
+};
+const saveSession = (token, r, expiresAt) => {
+    try {
+        const exp = Number.isFinite(expiresAt) ? Number(expiresAt) : Number(token.split('.')[1] ?? Date.now() + 30 * 864e5);
+        const data = { token, role: r, expiresAt: exp };
+        localStorage.setItem(SESSION_KEY, JSON.stringify(data));
+    }
+    catch { /* storage unavailable */ }
+};
+const clearSession = () => {
+    try {
+        localStorage.removeItem(SESSION_KEY);
+    }
+    catch { /* ignore */ }
+};
+let activeEntered = false;
+const overlayStack = [];
+let handlingPop = false;
+let pendingProgrammaticPops = 0;
+const pushOverlay = (id, close) => {
+    if (overlayStack.some(o => o.id === id))
+        return;
+    overlayStack.push({ id, close });
+    try {
+        history.pushState({ bampinOverlay: id }, '');
+    }
+    catch { /* ignore history restrictions */ }
+};
+const removeOverlay = (id, fromPop = false) => {
+    const idx = overlayStack.findIndex(o => o.id === id);
+    if (idx === -1)
+        return;
+    overlayStack.splice(idx, 1);
+    if (fromPop || handlingPop)
+        return;
+    const st = history.state;
+    if (st && st.bampinOverlay === id) {
+        pendingProgrammaticPops += 1;
+        history.back();
+    }
+};
+window.addEventListener('popstate', () => {
+    if (pendingProgrammaticPops > 0) {
+        pendingProgrammaticPops -= 1;
+        return;
+    }
+    const top = overlayStack.pop();
+    if (!top)
+        return;
+    handlingPop = true;
+    try {
+        top.close();
+    }
+    finally {
+        handlingPop = false;
+    }
+});
+// Password visibility toggle (Lucide eye / eye-off, preserves entered value & selection)
+const pwInput = input('password');
+const togglePwBtn = $('togglePw');
+togglePwBtn.onclick = () => {
+    const show = pwInput.type === 'password';
+    const start = pwInput.selectionStart;
+    const end = pwInput.selectionEnd;
+    pwInput.type = show ? 'text' : 'password';
+    togglePwBtn.setAttribute('aria-pressed', String(show));
+    togglePwBtn.setAttribute('aria-label', show ? 'Parolni yashirish' : 'Parolni ko‘rsatish');
+    const openIcon = togglePwBtn.querySelector('.eye-open');
+    const offIcon = togglePwBtn.querySelector('.eye-off');
+    if (openIcon)
+        openIcon.toggleAttribute('hidden', show);
+    if (offIcon)
+        offIcon.toggleAttribute('hidden', !show);
+    pwInput.focus({ preventScroll: true });
+    try {
+        if (start !== null && end !== null)
+            pwInput.setSelectionRange(start, end);
+    }
+    catch { /* ignore on browsers disallowing selection on password */ }
+};
 $('form').onsubmit = async (e) => {
     e.preventDefault();
     const btn = $('loginBtn');
     const prev = btn.textContent ?? 'Kirish';
+    const errEl = $('error');
+    errEl.textContent = '';
     btn.disabled = true;
+    btn.classList.add('loading');
     btn.textContent = 'Kirilmoqda...';
     try {
-        const res = await fetch('/api/login', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ role, answer: input('answer').value, password: input('password').value }) });
-        const data = await res.json();
-        if (res.ok)
+        const res = await fetch('/api/login', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ role, answer: input('answer').value, password: pwInput.value }),
+        });
+        let data = {};
+        try {
+            data = await res.json();
+        }
+        catch { /* non-JSON error */ }
+        if (res.ok && data.token && (data.role === 'pingvin' || data.role === 'bembi')) {
+            saveSession(data.token, data.role, data.expiresAt);
+            pwInput.type = 'password';
+            togglePwBtn.setAttribute('aria-pressed', 'false');
+            togglePwBtn.setAttribute('aria-label', 'Parolni ko‘rsatish');
+            const openIcon = togglePwBtn.querySelector('.eye-open');
+            const offIcon = togglePwBtn.querySelector('.eye-off');
+            if (openIcon)
+                openIcon.toggleAttribute('hidden', false);
+            if (offIcon)
+                offIcon.toggleAttribute('hidden', true);
             return enter(data.token, data.role);
-        fail(`🐧💔🦌 ${data.error}`);
+        }
+        if (res.status === 401) {
+            fail(`Siz ${role === 'bembi' ? 'Bembicha' : 'Pingvincha'} emassiz! Javob yoki parolni tekshiring.`);
+            pwInput.focus({ preventScroll: true });
+        }
+        else if (res.status === 429) {
+            fail('Juda ko‘p urinish. 15 daqiqadan keyin qayta urinib ko‘ring.');
+        }
+        else {
+            fail('Kirishda xatolik yuz berdi. Qayta urinib ko‘ring.');
+        }
     }
     catch {
-        fail('Ulanib bo‘lmadi, qayta urinib ko‘ring');
+        fail('Serverga ulanib bo‘lmadi. Internetni tekshirib qayta urinib ko‘ring.');
     }
     finally {
         btn.disabled = false;
+        btn.classList.remove('loading');
         btn.textContent = prev;
     }
 };
@@ -233,6 +381,9 @@ const UZ_EMOJI_I18N = {
     },
 };
 function enter(token, me) {
+    if (activeEntered)
+        return;
+    activeEntered = true;
     $('login').hidden = true;
     $('world').hidden = false;
     $('hello').textContent = `Salom, ${me === 'bembi' ? 'bembicham' : 'pingvincham'}`;
@@ -269,7 +420,7 @@ function enter(token, me) {
     socket.on('connect_error', err => {
         if (err?.message === 'auth') {
             showToast('Sessiya tugadi, qayta kiring', 'error');
-            logout();
+            logout(true);
             return;
         }
         wasDisconnected = true;
@@ -278,6 +429,11 @@ function enter(token, me) {
     const onOnline = () => { if (wasDisconnected)
         setBanner('Internet qaytdi, ulanilmoqda...', 'warn'); };
     const onOffline = () => { wasDisconnected = true; setBanner('Internet aloqasi yo‘q', 'err'); };
+    const onExpired = () => {
+        showToast('Sessiya tugadi, qayta kiring', 'error');
+        logout(true);
+    };
+    window.addEventListener('bampin:expired', onExpired);
     window.addEventListener('online', onOnline);
     window.addEventListener('offline', onOffline);
     const listEl = $('list');
@@ -367,11 +523,17 @@ function enter(token, me) {
     $('cancelReply').onclick = clearReply;
     const openLightbox = (src) => {
         lightboxImg.src = src;
-        lightbox.showModal();
+        if (!lightbox.open)
+            lightbox.showModal();
+        pushOverlay('lightbox', () => { if (lightbox.open)
+            lightbox.close(); });
     };
-    $('closeLightbox').onclick = () => lightbox.close();
+    const closeLightbox = () => { if (lightbox.open)
+        lightbox.close(); removeOverlay('lightbox'); };
+    $('closeLightbox').onclick = closeLightbox;
+    lightbox.onclose = () => removeOverlay('lightbox');
     lightbox.onclick = e => { if (e.target === lightbox)
-        lightbox.close(); };
+        closeLightbox(); };
     const jumpToMessage = (id) => {
         const el = listEl.querySelector(`.msg[data-id="${id}"]`);
         if (!el)
@@ -381,6 +543,54 @@ function enter(token, me) {
         void el.offsetWidth;
         el.classList.add('flash');
     };
+    const deleteDlg = $('deleteDlg');
+    let pendingDeleteId = null;
+    const openDeleteConfirm = (id) => {
+        pendingDeleteId = id;
+        if (!deleteDlg.open)
+            deleteDlg.showModal();
+        pushOverlay('deleteDlg', () => { if (deleteDlg.open)
+            deleteDlg.close(); });
+    };
+    $('deleteCancel').onclick = () => { if (deleteDlg.open)
+        deleteDlg.close(); removeOverlay('deleteDlg'); };
+    deleteDlg.onclose = () => { pendingDeleteId = null; removeOverlay('deleteDlg'); };
+    deleteDlg.onclick = e => { if (e.target === deleteDlg)
+        deleteDlg.close(); };
+    $('deleteConfirm').onclick = () => {
+        const id = pendingDeleteId;
+        if (!id)
+            return;
+        if (deleteDlg.open)
+            deleteDlg.close();
+        removeOverlay('deleteDlg');
+        socket.emit('delete', id, ok => {
+            if (!ok)
+                showToast('Xabar o‘chirilmadi', 'error');
+            else
+                showToast('Xabar o‘chirildi', 'ok');
+        });
+    };
+    const scrollDownBtn = $('scrollDown');
+    const scrollDownCount = $('scrollDownCount');
+    let scrolledUpUnread = 0;
+    const updateScrollDownUI = () => {
+        const dist = listEl.scrollHeight - listEl.scrollTop - listEl.clientHeight;
+        const show = dist > 180;
+        scrollDownBtn.hidden = !show;
+        if (!show) {
+            scrolledUpUnread = 0;
+            scrollDownCount.hidden = true;
+        }
+        else if (scrolledUpUnread > 0) {
+            scrollDownCount.textContent = String(scrolledUpUnread);
+            scrollDownCount.hidden = false;
+        }
+        else {
+            scrollDownCount.hidden = true;
+        }
+    };
+    scrollDownBtn.onclick = () => { scroll(true); scrolledUpUnread = 0; updateScrollDownUI(); };
     const buildMsgNode = (m) => {
         const stickerDef = m.sticker ? STICKER_MAP[m.sticker] : undefined;
         const div = document.createElement('div');
@@ -448,7 +658,7 @@ function enter(token, me) {
             rBtn.className = 'msg-act';
             rBtn.title = 'Javob berish';
             rBtn.setAttribute('aria-label', 'Javob berish');
-            rBtn.textContent = '↩';
+            rBtn.innerHTML = REPLY_ICON;
             rBtn.onclick = e => { e.stopPropagation(); startReply(m); };
             actions.append(rBtn);
             if (m.from === me) {
@@ -457,15 +667,11 @@ function enter(token, me) {
                 dBtn.className = 'msg-act del';
                 dBtn.title = 'O‘chirish';
                 dBtn.setAttribute('aria-label', 'O‘chirish');
-                dBtn.textContent = '🗑';
+                dBtn.innerHTML = TRASH_ICON;
                 dBtn.onclick = e => {
                     e.stopPropagation();
-                    if (!m.id || !confirm('Bu xabarni o‘chirmoqchimisiz?'))
-                        return;
-                    socket.emit('delete', m.id, ok => { if (!ok)
-                        showToast('Xabar o‘chirilmadi', 'error');
-                    else
-                        showToast('Xabar o‘chirildi', 'ok'); });
+                    if (m.id)
+                        openDeleteConfirm(m.id);
                 };
                 actions.append(dBtn);
             }
@@ -516,7 +722,9 @@ function enter(token, me) {
         oldestIso = loadedMsgs[0]?.createdAt ?? '';
     };
     const appendMsg = (m) => {
-        const wasNearBottom = listEl.scrollHeight - listEl.scrollTop - listEl.clientHeight < 120;
+        if (m.id && loadedMsgs.some(x => x.id === m.id))
+            return;
+        const wasNearBottom = listEl.scrollHeight - listEl.scrollTop - listEl.clientHeight < 140;
         loadedMsgs.push(m);
         const key = dateKey(m.createdAt);
         const prevKey = loadedMsgs.length > 1 ? dateKey(loadedMsgs[loadedMsgs.length - 2].createdAt) : '';
@@ -533,8 +741,14 @@ function enter(token, me) {
         if (img && wasNearBottom)
             img.onload = () => scroll();
         listEl.append(node);
-        if (m.from === me || wasNearBottom)
+        if (m.from === me || wasNearBottom) {
             scroll();
+            scrolledUpUnread = 0;
+        }
+        else {
+            scrolledUpUnread += 1;
+        }
+        updateScrollDownUI();
         if (!oldestIso)
             oldestIso = m.createdAt ?? '';
     };
@@ -557,6 +771,7 @@ function enter(token, me) {
         });
     };
     listEl.addEventListener('scroll', () => {
+        updateScrollDownUI();
         if (listEl.scrollTop < 70 && hasMore && !loadingMore)
             loadOlder();
     });
@@ -620,8 +835,16 @@ function enter(token, me) {
         updateChatSub();
     });
     socket.on('online', r => {
-        partnerOnline = r.some(x => x !== me);
+        const pOn = r.includes('pingvin');
+        const bOn = r.includes('bembi');
+        partnerOnline = me === 'bembi' ? pOn : bOn;
         $('status').textContent = partnerOnline ? `${other} hozir online` : `${other} hozir offline`;
+        const sp = document.getElementById('statusP');
+        const sb = document.getElementById('statusB');
+        if (sp)
+            sp.classList.toggle('on', pOn);
+        if (sb)
+            sb.classList.toggle('on', bOn);
         updateChatSub();
     });
     // Full local emoji picker + Stickers tab
@@ -753,6 +976,7 @@ function enter(token, me) {
     const sendForm = $('send');
     const voiceBar = $('voiceBar');
     const voiceTimerEl = $('voiceTimer');
+    const voiceRecFill = document.getElementById('voiceRecFill');
     const micBtn = $('micBtn');
     const cancelVoiceBtn = $('cancelVoice');
     const sendVoiceBtn = $('sendVoice');
@@ -775,6 +999,8 @@ function enter(token, me) {
         voiceBar.hidden = true;
         sendForm.hidden = false;
         voiceTimerEl.textContent = '00:00';
+        if (voiceRecFill)
+            voiceRecFill.style.width = '0%';
     };
     const cancelVoiceRec = () => {
         recCancelled = true;
@@ -853,13 +1079,16 @@ function enter(token, me) {
             voiceBar.hidden = false;
             voiceTimerEl.textContent = '00:00';
             recTick = window.setInterval(() => {
-                const elapsed = Math.floor((Date.now() - recStartedAt) / 1000);
+                const elapsedMs = Date.now() - recStartedAt;
+                const elapsed = Math.floor(elapsedMs / 1000);
                 voiceTimerEl.textContent = fmtDur(elapsed);
+                if (voiceRecFill)
+                    voiceRecFill.style.width = `${Math.min(100, (elapsedMs / (MAX_VOICE_SEC * 1000)) * 100)}%`;
                 if (elapsed >= MAX_VOICE_SEC) {
                     showToast('Maksimal 60 soniya to‘ldi — yuborilmoqda', 'info');
                     finishVoiceRec();
                 }
-            }, 250);
+            }, 200);
         }
         catch {
             closeRecUI();
@@ -872,17 +1101,36 @@ function enter(token, me) {
     const onVis = () => { if (isChatVisible())
         markRead(); };
     const onResize = () => { if (isChatVisible())
-        markRead(); };
+        markRead(); updateScrollDownUI(); };
+    const onVvResize = () => {
+        const vv = window.visualViewport;
+        if (!vv || innerWidth >= 800 || !chatEl.classList.contains('open')) {
+            chatEl.style.height = '';
+            return;
+        }
+        chatEl.style.height = `${vv.height}px`;
+        if (listEl.scrollHeight - listEl.scrollTop - listEl.clientHeight < 160)
+            scroll();
+    };
     document.addEventListener('visibilitychange', onVis);
     window.addEventListener('resize', onResize);
+    window.visualViewport?.addEventListener('resize', onVvResize);
     let cleanupExtras = () => { };
-    const logout = () => {
+    const logout = (expired = false) => {
+        if (!activeEntered)
+            return;
+        activeEntered = false;
+        clearSession();
+        overlayStack.length = 0;
         emitTyping(false);
         cleanupExtras();
+        window.removeEventListener('bampin:expired', onExpired);
         window.removeEventListener('online', onOnline);
         window.removeEventListener('offline', onOffline);
         document.removeEventListener('visibilitychange', onVis);
         window.removeEventListener('resize', onResize);
+        window.visualViewport?.removeEventListener('resize', onVvResize);
+        chatEl.style.height = '';
         themeObserver.disconnect();
         if (typingTimer !== null)
             clearTimeout(typingTimer);
@@ -897,10 +1145,12 @@ function enter(token, me) {
         $('login').hidden = false;
         chatEl.classList.remove('open');
         input('password').value = '';
-        $('error').textContent = '';
+        pwInput.type = 'password';
+        togglePwBtn.setAttribute('aria-pressed', 'false');
+        $('error').textContent = expired ? 'Sessiyangiz tugadi. Iltimos, qayta kiring.' : '';
         document.title = 'Bampin';
     };
-    cleanupExtras = extras(socket, me, { onLogout: logout });
+    cleanupExtras = extras(socket, me, { onLogout: () => logout(false) });
     const sendBtn = $('sendBtn');
     let sending = false;
     const send = (data) => {
@@ -908,8 +1158,21 @@ function enter(token, me) {
             return;
         sending = true;
         sendBtn.disabled = true;
+        let settled = false;
+        const ackTimer = window.setTimeout(() => {
+            if (settled)
+                return;
+            settled = true;
+            sending = false;
+            sendBtn.disabled = false;
+            showToast('Server javob bermadi. Qayta urinib ko‘ring', 'error');
+        }, 12000);
         const payload = replyTarget?.id ? { ...data, replyToId: replyTarget.id } : data;
         socket.emit('send', payload, ok => {
+            if (settled)
+                return;
+            settled = true;
+            clearTimeout(ackTimer);
             sending = false;
             sendBtn.disabled = false;
             if (!ok)
@@ -961,8 +1224,27 @@ function enter(token, me) {
         }
         input('file').value = '';
     };
-    $('openChat').onclick = () => { chatEl.classList.add('open'); notify(false); markRead(); scroll(); };
-    $('closeChat').onclick = () => { chatEl.classList.remove('open'); emojiPanel.hidden = true; };
+    const closeChatDrawer = () => {
+        chatEl.classList.remove('open');
+        emojiPanel.hidden = true;
+        removeOverlay('chat');
+    };
+    const openChatDrawer = () => {
+        chatEl.classList.add('open');
+        notify(false);
+        markRead();
+        scroll();
+        if (innerWidth < 800)
+            pushOverlay('chat', closeChatDrawer);
+    };
+    $('openChat').onclick = openChatDrawer;
+    $('bubble').onclick = () => {
+        if (innerWidth < 800)
+            openChatDrawer();
+        else
+            textEl.focus();
+    };
+    $('closeChat').onclick = closeChatDrawer;
     const mood = $('mood');
     const renderMoods = (all) => {
         const partnerMood = all[otherRole];
@@ -1001,8 +1283,18 @@ function enter(token, me) {
         });
     };
     socket.on('moods', renderMoods);
-    $('openMood').onclick = $('moodCard').onclick = () => mood.showModal();
-    $('closeMood').onclick = () => mood.close();
+    const openMoodDlg = () => {
+        if (!mood.open)
+            mood.showModal();
+        pushOverlay('mood', () => { if (mood.open)
+            mood.close(); });
+    };
+    $('openMood').onclick = $('moodCard').onclick = openMoodDlg;
+    $('closeMood').onclick = () => { if (mood.open)
+        mood.close(); removeOverlay('mood'); };
+    mood.onclose = () => removeOverlay('mood');
+    mood.onclick = e => { if (e.target === mood)
+        mood.close(); };
     mood.querySelectorAll('button[data-mood]').forEach(b => b.onclick = () => {
         const key = b.dataset.mood;
         if (!key)
@@ -1052,41 +1344,68 @@ async function quiz(token) {
         return;
     }
     dialog.showModal();
+    pushOverlay('quiz', () => { if (dialog.open)
+        dialog.close(); });
     if (!data.questions) {
         body.textContent = '🎁 Sovg‘a 29-dekabrda ochiladi.';
         return;
     }
     const list = data.questions, answers = [];
     let todo = list.map((_, i) => i), note = '';
-    const answer = async (value) => {
+    const setQuizProgress = (done, total) => {
+        const bar = document.getElementById('quizProgress');
+        const fill = document.getElementById('quizProgressFill');
+        if (!bar || !fill)
+            return;
+        bar.hidden = total <= 0;
+        fill.style.width = `${total > 0 ? Math.min(100, Math.round((done / total) * 100)) : 0}%`;
+    };
+    setQuizProgress(0, 0);
+    const answer = async (value, btnEl) => {
         answers[todo[0]] = value;
         todo = todo.slice(1);
         note = '';
-        if (todo.length)
+        if (todo.length) {
+            setQuizProgress(list.length - todo.length, list.length);
             return step();
+        }
+        if (btnEl)
+            btnEl.disabled = true;
         try {
             const res = await (await fetch('/api/quiz', { method: 'POST', headers, body: JSON.stringify({ answers }) })).json();
-            if (res.greeting)
+            if (res.greeting) {
+                setQuizProgress(1, 1);
                 return letters(res.greeting);
+            }
             todo = res.wrong;
             note = `${todo.length} ta javob xato. Yana bir urinib ko‘ring, hihi`;
+            setQuizProgress(list.length - todo.length, list.length);
             step();
         }
         catch {
             showToast('Ulanib bo‘lmadi', 'error');
         }
+        finally {
+            if (btnEl)
+                btnEl.disabled = false;
+        }
     };
     const step = () => {
         const item = list[todo[0]];
+        setQuizProgress(list.length - todo.length, list.length);
         body.replaceChildren(make('small', note), make('p', item.q));
         if (item.options) {
-            item.options.forEach((text, i) => { const b = make('button', text, 'main'); b.onclick = () => answer(i); body.append(b); });
+            item.options.forEach((text, i) => { const b = make('button', text, 'main'); b.onclick = () => { void answer(i, b); }; body.append(b); });
         }
         else {
             const field = document.createElement('input');
             field.placeholder = item.placeholder ?? '';
             const ok = make('button', 'Yuborish', 'main');
-            ok.onclick = () => answer(field.value);
+            ok.onclick = () => { void answer(field.value, ok); };
+            field.onkeydown = e => { if (e.key === 'Enter') {
+                e.preventDefault();
+                void answer(field.value, ok);
+            } };
             body.append(field, ok);
         }
     };
@@ -1097,4 +1416,25 @@ async function quiz(token) {
     no.onpointerenter = no.onpointerdown = () => { no.classList.add('gone'); no.onanimationend = () => { no.replaceWith(make('p', 'Hihi, qochib ketdi! Iloj yo‘q 😜')); }; };
     body.replaceChildren(make('p', '🐧 Sizga pingvinchadan xabar bor!\n\nBizning birinchi yozishmalarimiz, to‘liq tanishuvimiz bo‘lgan sanalarga ham yaqinlashdik, to‘g‘rimi?'), yes, no);
 }
-$('closeQuiz').onclick = () => $('quiz').close();
+const quizDlg = $('quiz');
+$('closeQuiz').onclick = () => { if (quizDlg.open)
+    quizDlg.close(); removeOverlay('quiz'); };
+quizDlg.addEventListener('close', () => removeOverlay('quiz'));
+quizDlg.addEventListener('click', e => { if (e.target === quizDlg)
+    quizDlg.close(); });
+// Restore valid authenticated session across refreshes & browser Back navigation
+(() => {
+    const saved = readSession();
+    if (!saved)
+        return;
+    role = saved.role;
+    pick(saved.role);
+    enter(saved.token, saved.role);
+    // Silently verify token with backend; only clear if server explicitly returns 401
+    void fetch('/api/me', { headers: { Authorization: saved.token } }).then(res => {
+        if (res.status === 401) {
+            clearSession();
+            window.dispatchEvent(new Event('bampin:expired'));
+        }
+    }).catch(() => { });
+})();

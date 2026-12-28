@@ -1,4 +1,4 @@
-const CACHE_NAME = 'bampin-v4';
+const CACHE_NAME = 'bampin-v6';
 const CORE_ASSETS = [
   '/',
   '/index.html',
