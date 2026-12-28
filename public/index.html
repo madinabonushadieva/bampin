@@ -1,0 +1,107 @@
+<!doctype html><html lang="uz"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><title>Bampin</title><link href="https://fonts.googleapis.com/css2?family=Nunito:wght@400;700&display=swap" rel="stylesheet"><link rel="stylesheet" href="style.css"><link rel="icon" href="img/icon-192.png"><link rel="apple-touch-icon" href="img/icon-192.png"><link rel="manifest" href="manifest.webmanifest"><meta name="theme-color" content="#0f0a18"></head><body>
+<main id="login"><h1><img id="logo" src="img/logo.png" alt="Bampin"></h1><p class="sub">Faqat ikkimizning dunyomiz</p><h3>Siz kimsiz?</h3>
+<div class="pick"><button data-role="pingvin"><img class="pet pingvin" src="img/pingvin.svg" alt="">Pingvinman</button><button data-role="bembi"><img class="pet bembi" src="img/bembi.svg" alt="">Bembiman</button></div>
+<form id="form"><input id="answer" autocomplete="off" required><input id="password" type="password" placeholder="Parolni kiriting" required><button id="loginBtn" class="main">Kirish</button></form>
+<p id="error" role="alert"></p></main>
+<div id="connBanner" class="conn-banner" role="status" aria-live="polite" hidden></div>
+<div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
+<div id="world" hidden>
+<section id="house"><header><div><h2 id="hello"></h2><small id="status"></small></div><div class="head-btns"><button id="bell" aria-label="Sovg‘a"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 8a6 6 0 0 0-12 0c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.73 21a2 2 0 0 1-3.46 0"/></svg></button></div></header>
+<div class="tools" role="toolbar" aria-label="Bo‘limlar">
+  <button id="openCity" type="button"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z"/><circle cx="12" cy="10" r="3"/></svg><span>Shahar</span></button>
+  <button id="openSnow" type="button"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="12" y1="2" x2="12" y2="22"/><line x1="2" y1="12" x2="22" y2="12"/><line x1="4.93" y1="4.93" x2="19.07" y2="19.07"/><line x1="19.07" y1="4.93" x2="4.93" y2="19.07"/></svg><span>Qor o‘yini</span></button>
+  <button id="openSettings" type="button"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.6.85 1 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg><span>Sozlamalar</span></button>
+</div><div id="birthdayBar" class="bday-bar"><strong id="bdayMain">🎂 Tug‘ilgan kunlar yuklanmoqda...</strong><small id="bdaySub"></small></div><small id="info"></small><div class="home"><div class="roof"><i></i></div><div class="room"><span class="win"></span><span class="tree"><i></i></span><span class="rug"></span><p id="bubble">Xabar yozing!</p><img class="pet pingvin walk" src="img/pingvin.svg" alt="Pingvincha"><img class="pet bembi" src="img/bembi.svg" alt="Bembicha"></div></div>
+<div class="ground"><button id="moodCard">Bugun kayfiyating qanday?</button><nav>
+  <button id="openChat" type="button"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg><span>Chat</span><span id="chatBadge" class="badge" hidden>0</span></button>
+  <button id="openMood" type="button"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><path d="M8 14s1.5 2 4 2 4-2 4-2"/><line x1="9" y1="9" x2="9.01" y2="9"/><line x1="15" y1="9" x2="15.01" y2="9"/></svg><span>Kayfiyat</span></button>
+  <button id="gift" type="button"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 12 20 22 4 22 4 12"/><rect x="2" y="7" width="20" height="5"/><line x1="12" y1="22" x2="12" y2="7"/><path d="M12 7H7.5a2.5 2.5 0 0 1 0-5C11 2 12 7 12 7z"/><path d="M12 7h4.5a2.5 2.5 0 0 0 0-5C13 2 12 7 12 7z"/></svg><span>Sovg‘a</span></button>
+</nav></div></section>
+<section id="chat"><header><div class="chat-head"><h2>Faqat ikkimiz</h2><small id="chatSub"></small></div><button id="closeChat" aria-label="Yopish">✕</button></header><div id="list"></div>
+<div id="replyBar" class="reply-bar" hidden><div class="reply-bar-info"><strong id="replyTitle"></strong><span id="replyText"></span></div><button id="cancelReply" type="button" aria-label="Bekor qilish">✕</button></div>
+<div id="emojiPanel" class="emoji-panel" hidden>
+  <div class="picker-tabs" role="tablist" aria-label="Emoji va stikerlar">
+    <button id="tabEmoji" type="button" role="tab" aria-selected="true" class="active">Emoji</button>
+    <button id="tabStickers" type="button" role="tab" aria-selected="false">Stikerlar</button>
+  </div>
+  <div id="emojiTabPane" class="picker-pane"></div>
+  <div id="stickerTabPane" class="picker-pane sticker-pane" hidden></div>
+</div>
+<div id="voiceBar" class="voice-bar" hidden>
+  <span class="rec-dot" aria-hidden="true"></span>
+  <span id="voiceTimer" class="voice-timer">00:00</span>
+  <span class="voice-limit">/ 01:00</span>
+  <button id="cancelVoice" type="button" class="voice-cancel">Bekor</button>
+  <button id="sendVoice" type="button" class="main voice-send">Yuborish</button>
+</div>
+<form id="send"><label class="icon-btn" aria-label="Rasm yoki video">📷<input id="file" type="file" accept="image/*,video/mp4,video/webm" hidden></label><button id="emojiBtn" class="icon-btn" type="button" aria-label="Emoji va stikerlar">😊</button><button id="micBtn" class="icon-btn" type="button" aria-label="Ovozli xabar">🎤</button><input id="text" placeholder="Xabar..." autocomplete="off"><button id="sendBtn" class="main send-btn" type="submit" aria-label="Yuborish">➤</button></form></section></div>
+<dialog id="lightbox" class="lightbox"><button id="closeLightbox" type="button" aria-label="Yopish">✕</button><img id="lightboxImg" alt="Rasm"></dialog>
+<dialog id="quiz"><div id="quizBody"></div><button id="closeQuiz">Yopish</button></dialog>
+<dialog id="mood"><p>Hozirgi kayfiyatingiz</p><div class="mood-grid"><button data-mood="xursand">😊 Xursandman</button><button data-mood="sevgi">🥰 Oshiqman</button><button data-mood="sogindim">🥺 Seni sog‘indim</button><button data-mood="quchoq">🤗 Quchoq kerak</button><button data-mood="xafa">😔 Xafa / kayfiyatim yo‘q</button><button data-mood="hafaman">😤 Hafaman</button><button data-mood="charchadim">😴 Charchadim</button></div><button id="closeMood">Yopish</button></dialog>
+<dialog id="cityDialog" class="sheet city-sheet">
+  <div class="sheet-head"><h3>Shahar va ob-havo</h3><button id="closeCity" type="button" aria-label="Yopish">✕</button></div>
+  <div id="cityScene" class="city-scene" data-season="winter" data-weather="clear" data-day="day">
+    <div class="scene-orb"></div>
+    <div class="scene-fx"></div>
+    <div class="scene-hills"></div>
+    <span id="citySceneLabel" class="scene-label">Qish • Kunduz</span>
+  </div>
+  <p id="cityDistance" class="city-distance">Masofani ko‘rish uchun ikkingiz ham joylashuvni yoqing</p>
+  <div id="cityCards" class="city-cards"></div>
+  <div class="city-actions">
+    <button id="cityEnableGeo" class="main" type="button">Joylashuvni yoqish</button>
+    <button id="cityRefresh" class="ghost-btn" type="button">Yangilash</button>
+  </div>
+</dialog>
+<dialog id="snowDialog" class="sheet snow-sheet">
+  <div class="sheet-head"><h3>Qor o‘yini</h3><button id="closeSnow" type="button" aria-label="Yopish">✕</button></div>
+  <div class="snow-status"><strong id="snowCount">0 / 6 qism</strong><span id="snowStage">Qor uyumini boshing — birinchi shar tayyorlaymiz!</span></div>
+  <div id="snowArena" class="snow-arena">
+    <div class="snow-drift"></div>
+    <img class="pet pingvin snow-pet left" src="img/pingvin.svg" alt="Pingvincha" title="Qor otish uchun bosing">
+    <svg id="snowmanSvg" class="snowman-svg" data-stage="0" viewBox="0 0 140 190" aria-label="Qorbobo">
+      <ellipse cx="70" cy="176" rx="46" ry="9" fill="#b8d0ee88"/>
+      <g class="sm-part sm-1"><circle cx="70" cy="144" r="34" fill="#ffffff" stroke="#d5e5f7" stroke-width="2"/></g>
+      <g class="sm-part sm-2"><circle cx="70" cy="96" r="25" fill="#ffffff" stroke="#d5e5f7" stroke-width="2"/></g>
+      <g class="sm-part sm-3"><circle cx="70" cy="58" r="19" fill="#ffffff" stroke="#d5e5f7" stroke-width="2"/></g>
+      <g class="sm-part sm-4">
+        <circle cx="63" cy="54" r="2.7" fill="#2b1830"/>
+        <circle cx="77" cy="54" r="2.7" fill="#2b1830"/>
+        <polygon points="70,58 92,62 70,66" fill="#ff7b3b"/>
+        <path d="M62 67 Q70 73 78 67" stroke="#2b1830" stroke-width="2" fill="none" stroke-linecap="round"/>
+      </g>
+      <g class="sm-part sm-5">
+        <path d="M47 96 L20 78 M20 78 L15 69 M20 78 L11 81" stroke="#6c452b" stroke-width="4" stroke-linecap="round"/>
+        <path d="M93 96 L120 78 M120 78 L125 69 M120 78 L129 81" stroke="#6c452b" stroke-width="4" stroke-linecap="round"/>
+        <rect x="50" y="72" width="40" height="9" rx="4" fill="#f4849e"/>
+        <rect x="78" y="79" width="9" height="24" rx="4" fill="#e65d7f"/>
+        <circle cx="70" cy="94" r="3" fill="#2b1830"/><circle cx="70" cy="106" r="3" fill="#2b1830"/>
+      </g>
+      <g class="sm-part sm-6">
+        <rect x="48" y="39" width="44" height="6" rx="3" fill="#2b1830"/>
+        <rect x="54" y="16" width="32" height="25" rx="4" fill="#2b1830"/>
+        <rect x="54" y="33" width="32" height="5" fill="#f4849e"/>
+      </g>
+    </svg>
+    <img class="pet bembi snow-pet right" src="img/bembi.svg" alt="Bembicha" title="Qor otish uchun bosing">
+  </div>
+  <p id="snowFeed" class="snow-feed">Qor otish yoki birga qorbobo yasash uchun tugmalarni bosing!</p>
+  <small id="snowScore" class="snow-score">Qor otishlar — Siz: 0 • Sherigingiz: 0</small>
+  <div class="snow-actions">
+    <button id="throwSnowball" class="main" type="button">Qor otish</button>
+    <button id="buildSnowman" class="alt" type="button">Qism qo‘shish</button>
+  </div>
+  <button id="resetSnowman" class="ghost-btn" type="button" hidden>Yangi qorbobo boshlash</button>
+</dialog>
+<dialog id="settings" class="sheet">
+  <div class="sheet-head"><h3>Sozlamalar</h3><button id="closeSettings" type="button" aria-label="Yopish">✕</button></div>
+  <div class="set-list">
+    <label class="set-row"><span class="set-info"><strong>Yorug‘ mavzu</strong><small id="setThemeLabel">Tungi</small></span><input id="setTheme" class="switch" type="checkbox"></label>
+    <label class="set-row"><span class="set-info"><strong>Bildirishnomalar</strong><small id="setNotifyLabel">O‘chirilgan</small></span><input id="setNotify" class="switch" type="checkbox"></label>
+    <label class="set-row"><span class="set-info"><strong>Joylashuv (ob-havo uchun)</strong><small id="setGeoLabel">O‘chirilgan</small></span><input id="setGeo" class="switch" type="checkbox"></label>
+    <label class="set-row"><span class="set-info"><strong>Ovoz effekti</strong><small id="setSoundLabel">Yoqilgan</small></span><input id="setSound" class="switch" type="checkbox" checked></label>
+  </div>
+  <button id="installApp" class="install-btn" type="button" hidden>Ilovani o‘rnatish (PWA)</button>
+  <button id="setLogout" class="logout-btn" type="button">Hisobdan chiqish</button>
+</dialog>
+<script src="/socket.io/socket.io.js"></script><script type="module" src="/vendor/emoji-picker/index.js"></script><script src="extra.js"></script><script src="app.js"></script></body></html>

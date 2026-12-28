@@ -1,0 +1,27 @@
+{
+  "id": "/",
+  "name": "Bampin",
+  "short_name": "Bampin",
+  "description": "Faqat ikkimizning shaxsiy dunyomiz",
+  "lang": "uz",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#0f0a18",
+  "theme_color": "#0f0a18",
+  "icons": [
+    {
+      "src": "img/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any maskable"
+    },
+    {
+      "src": "img/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any maskable"
+    }
+  ]
+}
